@@ -12,6 +12,7 @@ Adzuna API ─────────────────┘        (rules)
 
 - **Sources:** LinkedIn and Indeed public listings through [JobSpy](https://github.com/speedyapply/JobSpy), the [Remotive](https://remotive.com) remote jobs API and the [Adzuna](https://developer.adzuna.com) API (optional and disabled by default: it now requires a paid plan).
 - **Scoring:** rule-based and explainable. Role keywords in the title (DevOps, cloud, SRE, platform…), level (internship > junior), matching skills, and penalties for senior titles, years of experience or languages I don't speak. Full-stack and frontend roles are filtered out.
+- **Only relevant offers:** the title must be cloud/DevOps work (a bare "Azure" or "Infrastructure" is not enough unless the text shows cloud skills). Dropped: Microsoft 365, identity (IAM) and data roles, sales or pre-sales, recruitment agencies, startups (companies of 200 people or fewer, or ones that call themselves startups) and calls for students who have not graduated yet. A final minimum score is applied after the full descriptions and the AI opinion are in.
 - **Skill gaps:** each offer lists the technologies it asks for that aren't on my CV yet.
 - **No repeats:** offers already emailed are stored as hashes on the `state` branch.
 - **Cost:** zero. Public repository, standard GitHub-hosted runners, free APIs.

@@ -15,7 +15,7 @@ import yaml
 
 from . import ai, enrich, mailer, report, state, tracker
 from . import board as board_mod
-from .scoring import rank, score_job
+from .scoring import rank, score_job, why_not_for_arun
 from .sources import collect
 
 log = logging.getLogger("job_radar")
@@ -165,10 +165,21 @@ def _drop_blocked(new, resurfaced, st, today):
     """Offers whose text shows a requirement Arun cannot meet (years of experience) are skipped and not offered again."""
     blocked = [j for j in new + resurfaced if j.blocked or j.closed]
     if blocked:
-        log.info("dropped %d offers (experience we lack, or closed): %s", len(blocked), "; ".join(j.title[:40] for j in blocked))
+        log.info("dropped %d offers (experience we lack, closed, startup, agency or not DevOps work): %s", len(blocked), "; ".join(j.title[:40] for j in blocked))
         new = [j for j in new if not (j.blocked or j.closed)]
         resurfaced = [j for j in resurfaced if not (j.blocked or j.closed)]
         st.setdefault("sent", {}).update({j.key: today.isoformat() for j in blocked})
+    return new, resurfaced, new + resurfaced
+
+
+def _drop_low(new, resurfaced, min_score):
+    """After the descriptions and the AI opinion are in, offers that fall under the minimum score are left out of
+    this week's list. They are not remembered, so a failed description fetch does not hide them for good."""
+    low = [j for j in new + resurfaced if j.score < min_score]
+    if low:
+        log.info("left out %d offers under the minimum score: %s", len(low), "; ".join(f"{j.title[:35]} ({j.score:g})" for j in low))
+        new = [j for j in new if j.score >= min_score]
+        resurfaced = [j for j in resurfaced if j.score >= min_score]
     return new, resurfaced, new + resurfaced
 
 
@@ -203,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     errors: list[str] = []
     found = collect(cfg, errors, only)
     rules = cfg["scoring"]
-    ranked = rank(found, rules, cfg.get("min_score", 0))
+    ranked = rank(found, rules, cfg.get("pre_min_score", cfg.get("min_score", 0)))
 
     state_path = Path(args.state)
     st = state.load(state_path)
@@ -235,8 +246,11 @@ def main(argv: list[str] | None = None) -> int:
         enrich.linkedin_descriptions(finalists, errors, limit=int(ecfg.get("max_descriptions", 40)))
     for j in finalists:  # rescore now that LinkedIn offers have a description
         notes = j.notes
-        if score_job(j, rules) is not None:
+        if score_job(j, rules, final=True) is not None:
             j.notes = notes
+        else:  # the full text shows it is a startup, an agency, sales work...: drop it and do not offer it again
+            j.blocked = True
+            j.reasons.append(why_not_for_arun(j, rules) or "no encaja")
     new, resurfaced, finalists = _drop_blocked(new, resurfaced, st, today)
     enrich.salary_estimates(finalists, cfg.get("salary_estimates", {}))
     try:  # summaries are a bonus: they must never stop the email
@@ -245,6 +259,7 @@ def main(argv: list[str] | None = None) -> int:
         new, resurfaced, finalists = _drop_blocked(new, resurfaced, st, today)  # the AI may have found more
     except Exception as exc:
         errors.append(f"gemini: {type(exc).__name__}, las ofertas van sin resumen")
+    new, resurfaced, finalists = _drop_low(new, resurfaced, cfg.get("min_score", 0))
     new.sort(key=lambda j: (j.category != "internship", -j.score))
 
     per_source = Counter(j.source for j in found)

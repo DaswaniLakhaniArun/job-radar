@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 
-from .models import Job, normalise
+from .models import Job, company_key, normalise
 
 REMOTE_OK_REGIONS = (
     "worldwide", "anywhere", "europe", "emea", "eu", "spain", "espana",
@@ -130,16 +130,48 @@ def experience_problems(text: str, skills) -> list[str]:
     return out
 
 
-def score_job(job: Job, rules: dict) -> Job | None:
-    """Return the job with score and reasons, or None if it should be dropped."""
+def _max_employees(size: str | None) -> int | None:
+    """Top of an Indeed size range ("51 to 200" -> 200, "10,000+" -> 10000), or None if unknown."""
+    nums = [int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", size or "")]
+    return max(nums) if nums else None
+
+
+def why_not_for_arun(job: Job, rules: dict) -> str | None:
+    """Reason to drop the offer for good (not cloud/DevOps work, an agency, a startup, or a call for students
+    who have not graduated yet), or None if it stays. Looks at the title, company and description."""
+    title = normalise(job.title)
+    desc = normalise(job.description)
+    if _found(rules.get("exclude_company", []), normalise(job.company)):
+        return "intermediaria de selección, no es el empleador"
+    if _found(rules.get("exclude_text", []), desc):
+        return "trabajo de ventas o preventa, no de DevOps"
+    for rx in rules.get("ineligible_text", []):
+        if re.search(rx, desc):
+            return "pide estar todavía estudiando o graduarse más tarde"
+    startups = rules.get("startups") or {}
+    size = _max_employees(job.company_size)
+    if size is not None and size <= int(startups.get("max_small_company", 0)):
+        return f"empresa pequeña (hasta {size} personas)"
+    if _found(startups.get("words", []), f"{title} {desc}"):
+        return "se presenta como startup"
+    return None
+
+
+def score_job(job: Job, rules: dict, final: bool = False) -> Job | None:
+    """Return the job with score and reasons, or None if it should be dropped.
+    final=True is the second pass, after the descriptions were fetched: only then does a missing description cost points."""
     title = normalise(job.title)
     desc = normalise(job.description)
     text = f"{title} {desc}"
     reasons: list[str] = []
 
     if not _found(rules["role_keywords"], title):
-        return None
+        weak = _found(rules.get("weak_role_keywords", []), title)
+        if not weak or len(_found(rules["skills"], text)) < 2:
+            return None
     if _found(rules["exclude_title"], title):
+        return None
+    if why_not_for_arun(job, rules):
         return None
 
     score = 3.0
@@ -180,6 +212,8 @@ def score_job(job: Job, rules: dict) -> Job | None:
             score -= 1.5
             reasons.append("pide 1 año de experiencia")
     if not problems and len(desc) < 200:
+        if final:
+            score -= 1.0  # still vague after fetching: it only shows up if everything else is strong
         reasons.append("sin descripción completa: mira los requisitos en el anuncio")
 
     langs = _found(rules.get("language_penalties", []), desc)
@@ -222,6 +256,15 @@ def location_weight(location: str, cfg: dict | None) -> tuple[float, str]:
     return float(cfg.get("default", 1.0)), "sin identificar"
 
 
+def _same_offer(a: Job, b: Job) -> bool:
+    """The same posting under two spellings of the company ("UST" and "UST España & Latam", "ALS" and "ALS Global")."""
+    if normalise(a.title) != normalise(b.title):
+        return False
+    ka, kb = company_key(a.company), company_key(b.company)
+    short, long_ = sorted((ka, kb), key=len)
+    return len(short) >= 3 and long_.startswith(short)
+
+
 def rank(jobs: list[Job], rules: dict, min_score: float) -> list[Job]:
     """Score, drop irrelevant offers, merge duplicates across sources and sort best first."""
     best: dict[str, Job] = {}
@@ -233,7 +276,11 @@ def rank(jobs: list[Job], rules: dict, min_score: float) -> list[Job]:
         # keep the richer copy (with description) when the same offer appears twice
         if current is None or len(scored.description) > len(current.description):
             best[scored.key] = scored
+    unique: list[Job] = []
+    for job in sorted(best.values(), key=lambda j: (-len(j.description), -j.score)):
+        if not any(_same_offer(job, kept) for kept in unique):  # same title and a company name that is a prefix of the other
+            unique.append(job)
     return sorted(
-        best.values(),
+        unique,
         key=lambda j: (j.category != "internship", -j.score, -(j.date_posted.toordinal() if j.date_posted else 0)),
     )

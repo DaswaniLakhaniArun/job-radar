@@ -32,6 +32,7 @@ Para CADA oferta devuelve un objeto JSON con estas claves, usando SOLO lo que di
 - "a_favor": lista de hasta 3 puntos positivos concretos (formación, mentoría, tecnologías, remoto…)
 - "alertas": lista de hasta 3 señales de alerta concretas (prácticas sin pagar, pide experiencia senior, descripción vaga, intermediaria…). Lista vacía si no hay
 - "anos_experiencia": entero, los años de experiencia profesional que la oferta EXIGE como requisito obligatorio (0 si no pide ninguno, si solo pide estudios o prácticas, o si la experiencia es solo deseable)
+- "tipo_empresa": "startup" (empresa joven o pequeña que busca crecer, con financiación de inversores), "intermediaria" (agencia de selección, ETT o consultora que solo recluta para otro cliente), "pyme" (empresa pequeña establecida), "consolidada" (empresa grande o muy conocida) o "No indicado". Si reconoces la empresa por su nombre puedes usar lo que sepas de ella, si no la reconoces y el texto no lo dice, pon "No indicado"
 - "valoracion": entero 1-5, calidad de la oferta para alguien junior
 - "encaje": entero 1-5, encaje con el perfil del candidato
 
@@ -161,6 +162,14 @@ def apply_to_score(jobs: list[Job]) -> None:
             j.blocked = True
             j.score = round(j.score - 5, 1)
             j.reasons.append(f"pide {years}+ años de experiencia (según la IA)")
+        kind = str(a.get("tipo_empresa", "")).strip().lower()
+        if kind in ("startup", "intermediaria") and not j.blocked:  # not wanted: same rule as the regex filters
+            j.blocked = True
+            j.reasons.append({"startup": "parece una startup (según la IA)",
+                              "intermediaria": "parece una intermediaria de selección (según la IA)"}[kind])
+        elif kind == "pyme":
+            j.score = round(j.score - 1, 1)
+            j.reasons.append("empresa pequeña (según la IA)")
         if str(a.get("remunerada", "")).strip().lower() == "no":
             j.score = round(j.score - 1, 1)
             j.reasons.append("parece no remunerada")

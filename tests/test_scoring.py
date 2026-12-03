@@ -207,3 +207,55 @@ def test_closed_postings_are_recognised():
     assert looks_closed("<figcaption>No longer accepting applications</figcaption>")
     assert looks_closed("Esta oferta ya no está disponible")
     assert not looks_closed("Estamos buscando un DevOps junior. Envía tu CV.")
+
+
+# --- stricter filters: only cloud/DevOps work, at real companies ---
+
+CLOUD_TEXT = "Docker, Terraform, CI/CD and Azure in production, with a mentor and a training plan for the team. " * 3
+
+
+def test_bare_technology_title_needs_cloud_work_in_the_text():
+    assert score_job(job("Azure Administrator"), RULES) is None
+    assert score_job(job("Azure Administrator", CLOUD_TEXT), RULES) is not None
+    assert score_job(job("Infrastructure Intern", CLOUD_TEXT), RULES) is not None
+
+
+def test_microsoft_365_identity_and_data_roles_are_dropped():
+    assert score_job(job("Ingeniero/a de Plataforma Microsoft 365 & Cloud"), RULES) is None
+    assert score_job(job("Técnico de Operaciones IAM en GID Azure / cloud IAM"), RULES) is None
+    assert score_job(job("Cloud Data Engineer", CLOUD_TEXT), RULES) is None
+
+
+def test_recruitment_agencies_are_dropped():
+    assert score_job(job("Azure Cloud Engineer", CLOUD_TEXT, company="Jump IT Recruitment Solutions Limited"), RULES) is None
+    assert score_job(job("DevOps Engineer", CLOUD_TEXT, company="Talent Partners"), RULES) is None
+    assert score_job(job("DevOps Engineer", CLOUD_TEXT, company="Deloitte"), RULES) is not None
+
+
+def test_presales_work_is_dropped():
+    assert score_job(job("Cloud Architecture Intern", "Apoyo en venta técnica y preventa de soluciones cloud"), RULES) is None
+
+
+def test_calls_for_students_who_have_not_graduated_are_dropped():
+    assert score_job(job("DevOps Internship", "Open to students in their penultimate year. " + CLOUD_TEXT), RULES) is None
+    assert score_job(job("Cloud Intern", "You will graduate in 2028. " + CLOUD_TEXT), RULES) is None
+    assert score_job(job("Graduate Programme 2027 Cloud Engineer", "Graduation years 2025, 2026 or 2027. " + CLOUD_TEXT), RULES) is not None
+
+
+def test_startups_are_dropped_by_size_or_by_their_own_words():
+    assert score_job(job("DevOps Engineer", CLOUD_TEXT, company_size="51 to 200"), RULES) is None
+    assert score_job(job("DevOps Engineer", CLOUD_TEXT, company_size="501 to 1,000"), RULES) is not None
+    assert score_job(job("DevOps Engineer", CLOUD_TEXT, company_size="10,000+"), RULES) is not None
+    assert score_job(job("DevOps Engineer", "We are a Series B startup. " + CLOUD_TEXT), RULES) is None
+
+
+def test_missing_description_only_costs_points_in_the_second_pass():
+    first = score_job(job("DevOps Engineer"), RULES)
+    second = score_job(job("DevOps Engineer"), RULES, final=True)
+    assert round(first.score - second.score, 1) == 1.0
+
+
+def test_same_offer_under_two_company_spellings_is_listed_once():
+    a = job("Platform Engineer DevSecOps", CLOUD_TEXT, company="UST")
+    b = job("Platform Engineer DevSecOps", CLOUD_TEXT, company="UST España & Latam", source="indeed")
+    assert len(rank([a, b], RULES, 0)) == 1

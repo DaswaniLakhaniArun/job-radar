@@ -7,8 +7,12 @@ hours_old: 168
 # Maximum number of offers in the weekly email.
 max_results: 30
 
-# Minimum score an offer needs to appear in the email.
-min_score: 4
+# Minimum score an offer needs to appear in the email. It is checked at the end, once the full
+# descriptions and the AI opinion are in, so a LinkedIn offer is not cut before its text is read.
+min_score: 5
+
+# Looser minimum for the first pass, before the descriptions of LinkedIn offers are fetched.
+pre_min_score: 4
 
 # Searches run on LinkedIn and Indeed (through JobSpy).
 searches:
@@ -94,7 +98,7 @@ ai:
     estudiando un máster en Cloud & DevOps. Busca prácticas o primer empleo en cloud, DevOps, SRE o
     plataforma. Experiencia con CI/CD (Bitbucket Pipelines), publicación de apps, Git y gestión de
     secretos; formándose en AWS, Azure, Docker, Kubernetes y Terraform. Lenguajes fuertes: SQL, C y C++.
-    No quiere puestos full-stack ni frontend. Idiomas: español nativo, inglés B2, italiano B1.
+    No quiere puestos full-stack ni frontend, ni startups, ni intermediarias de selección. Solo cloud, DevOps, SRE o plataforma en empresas consolidadas. Idiomas: español nativo, inglés B2, italiano B1.
 
 # Private GitHub Projects board (needs the PROJECT_TOKEN secret).
 board:
@@ -177,25 +181,49 @@ scoring:
       - {name: EE. UU., weight: 0.5, match: [usa, united states, us, new york, san francisco, seattle, austin, boston]}
       - {name: Remoto sin región, weight: 0.85, match: [remote, worldwide, anywhere, global, international]}
 
-  # The title must contain at least one of these to be considered.
+  # The title must contain at least one of these to be considered. Bare technology names (aws, azure,
+  # gcp, kubernetes, infrastructure) are not enough on their own: they let in Microsoft 365 admins,
+  # data engineers and identity roles that are not cloud/DevOps work.
   role_keywords:
     - devops
     - dev ops
+    - devsecops
     - cloud
     - sre
     - site reliability
     - platform engineer
+    - platform engineering
+    - infrastructure engineer
+    - infrastructure software
+    - ingeniero de infraestructura
+    - ingeniera de infraestructura
+    - release engineer
+    - build engineer
+    - ci/cd
+    - kubernetes engineer
+    - aws engineer
+    - azure engineer
+    - gcp engineer
+    - ingeniero aws
+    - ingeniero azure
+    - ingeniero de plataforma
+
+  # Looser words: they count only when the description also mentions at least two of the skills below,
+  # so "Infrastructure Intern" or "Systems Engineer" stays when it is really cloud work and goes when it is not.
+  weak_role_keywords:
+    - systems engineer
+    - sysadmin
+    - administrador de sistemas
+    - administradora de sistemas
     - infrastructure
     - infraestructura
-    - kubernetes
     - aws
     - azure
     - gcp
-    - sysadmin
-    - systems engineer
-    - ci/cd
-    - release engineer
-    - build engineer
+    - kubernetes
+    - automation engineer
+    - ingeniero de sistemas
+    - ingeniera de sistemas
 
   # Offers with these in the title are dropped.
   exclude_title:
@@ -219,6 +247,79 @@ scoring:
     - sales
     - account executive
     - recruiter
+    - microsoft 365
+    - m365
+    - power platform
+    - iam
+    - identity
+    - data engineer
+    - data scientist
+    - machine learning
+    - presales
+    - pre-sales
+    - preventa
+    - helpdesk
+    - help desk
+    - service desk
+    - salesforce
+    - sap
+
+  # Offers whose description says any of this are dropped (sales or pre-sales work is not DevOps).
+  exclude_text:
+    - presales
+    - pre-sales
+    - preventa
+    - venta tecnica
+    - technical sales
+    - sales engineer
+    - ventas tecnicas
+
+  # Offers whose description says any of this are dropped (Arun already graduated, so a call for
+  # students who are still in their penultimate year or who graduate in 2028 or later is not for him).
+  # Plain regular expressions on text without accents.
+  ineligible_text:
+    - "penultimate (year|academic year)"
+    - "second[- ]to[- ]last (year|academic year)"
+    - "penultim[oa] (ano|curso)"
+    - "graduat\\w* (in|by|on|before|after)\\s+(\\w+\\s+){0,2}20(2[8-9]|3\\d)"
+    - "class of 20(2[8-9]|3\\d)"
+
+  # Companies that are not the employer: recruitment agencies, staffing firms and headhunters.
+  exclude_company:
+    - recruit
+    - recruiting
+    - recruitment
+    - staffing
+    - headhunt
+    - headhunter
+    - talent
+    - seleccion
+    - randstad
+    - adecco
+    - manpower
+    - hays
+    - michael page
+    - robert half
+    - page personnel
+    - montarelo
+    - jump it
+
+  # Startups are not wanted: small companies and ones that call themselves startups.
+  startups:
+    max_small_company: 200        # Indeed gives a size range ("51 to 200"): if its top is this or less, the offer is dropped
+    words:
+      - startup
+      - start-up
+      - scale-up
+      - scaleup
+      - series a
+      - series b
+      - series c
+      - seed round
+      - seed-funded
+      - early-stage
+      - early stage
+      - pre-seed
 
   internship_keywords:
     - intern
