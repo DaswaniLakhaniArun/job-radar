@@ -13,6 +13,7 @@ import time
 import requests
 
 from .models import Job
+from .scoring import location_weight
 
 log = logging.getLogger(__name__)
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -33,6 +34,10 @@ Para CADA oferta devuelve un objeto JSON con estas claves, usando SOLO lo que di
 - "alertas": lista de hasta 3 señales de alerta concretas (prácticas sin pagar, pide experiencia senior, descripción vaga, intermediaria…). Lista vacía si no hay
 - "anos_experiencia": entero, los años de experiencia profesional que la oferta EXIGE como requisito obligatorio (0 si no pide ninguno, si solo pide estudios o prácticas, o si la experiencia es solo deseable)
 - "tipo_empresa": "startup" (empresa joven o pequeña que busca crecer, con financiación de inversores), "intermediaria" (agencia de selección, ETT o consultora que solo recluta para otro cliente), "pyme" (empresa pequeña establecida), "consolidada" (empresa grande o muy conocida) o "No indicado". Si reconoces la empresa por su nombre puedes usar lo que sepas de ella, si no la reconoces y el texto no lo dice, pon "No indicado"
+- "exige_permiso_trabajo": true solo si la oferta exige ya tener permiso de trabajo, residencia, nacionalidad o autorización de un país (sin patrocinio de visado). Un ciudadano de la UE no lo necesita en España ni en la UE
+- "exige_titulo": true solo si exige un máster o doctorado YA terminado como requisito obligatorio (false si es deseable)
+- "exige_certificacion": true solo si exige una certificación como requisito obligatorio (false si es deseable)
+- "ingles_exigido": nivel de inglés exigido (B1, B2, C1, C2, Nativo) o "No indicado"
 - "valoracion": entero 1-5, calidad de la oferta para alguien junior
 - "encaje": entero 1-5, encaje con el perfil del candidato
 
@@ -143,7 +148,7 @@ def enrich(jobs: list[Job], cfg: dict, profile: str, errors: list[str]) -> None:
         time.sleep(float(cfg.get("pause_seconds", 5)))
 
 
-def apply_to_score(jobs: list[Job]) -> None:
+def apply_to_score(jobs: list[Job], rules: dict | None = None) -> None:
     """Small, explained adjustment from the AI assessment."""
     for j in jobs:
         a = j.ai or {}
@@ -170,6 +175,19 @@ def apply_to_score(jobs: list[Job]) -> None:
         elif kind == "pyme":
             j.score = round(j.score - 1, 1)
             j.reasons.append("empresa pequeña (según la IA)")
+        region = location_weight(j.location, (rules or {}).get("location_weights"))[1]
+        if a.get("exige_permiso_trabajo") is True and region not in ("España", "Europa remoto") and not j.blocked:
+            j.blocked = True
+            j.reasons.append("pide permiso de trabajo o nacionalidad que no tienes (según la IA)")
+        if a.get("exige_titulo") is True and not j.blocked:
+            j.blocked = True
+            j.reasons.append("pide un máster o doctorado ya terminado (según la IA)")
+        if a.get("exige_certificacion") is True:
+            j.score = round(j.score - 1.5, 1)
+            j.reasons.append("pide una certificación obligatoria (según la IA)")
+        if str(a.get("ingles_exigido", "")).strip().lower() in ("c1", "c2", "nativo"):
+            j.score = round(j.score - 2, 1)
+            j.reasons.append("pide inglés por encima de B2 (según la IA)")
         if str(a.get("remunerada", "")).strip().lower() == "no":
             j.score = round(j.score - 1, 1)
             j.reasons.append("parece no remunerada")

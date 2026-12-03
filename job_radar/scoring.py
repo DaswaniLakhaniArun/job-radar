@@ -75,6 +75,17 @@ _NOT_ABOUT_PEOPLE = re.compile(r"hace|fundad|founded|since")
 _EXPERIENCE_WORD = re.compile(r"experien|experience|pide|exige|minimo|at least|required|requires|mas de|more than")
 
 
+def _hard_sentence(patterns, text: str) -> str | None:
+    """First sentence of the text that matches any pattern and is not just a wish ("deseable", "nice to have")."""
+    for sentence in re.split(r"[.\n;]", text):
+        if _SOFT.search(sentence):
+            continue
+        for rx in patterns:
+            if re.search(rx, sentence):
+                return sentence.strip()[:100]
+    return None
+
+
 def _to_int(token: str) -> int:
     return int(token) if token.isdigit() else _WORD_NUM[token]
 
@@ -148,6 +159,12 @@ def why_not_for_arun(job: Job, rules: dict) -> str | None:
     for rx in rules.get("ineligible_text", []):
         if re.search(rx, desc):
             return "pide estar todavía estudiando o graduarse más tarde"
+    elig = rules.get("eligibility") or {}
+    region = location_weight(job.location, rules.get("location_weights"))[1]
+    if region not in ("España", "Europa remoto") and _hard_sentence(elig.get("work_permit", []), desc):
+        return "pide permiso de trabajo, nacionalidad o residencia que no tienes"
+    if _hard_sentence(elig.get("degree_required", []), desc):
+        return "pide un máster o doctorado ya terminado"
     startups = rules.get("startups") or {}
     size = _max_employees(job.company_size)
     if size is not None and size <= int(startups.get("max_small_company", 0)):
@@ -221,6 +238,18 @@ def score_job(job: Job, rules: dict, final: bool = False) -> Job | None:
         score -= 2
         reasons.append("idioma requerido: " + ", ".join(langs))
 
+    # Is the offer a stretch for Arun? Then the bonus for Switzerland and the Emirates does not apply.
+    stretch = bool(problems) or bool(langs) or not job.blocked and 'pide 1 año de experiencia' in reasons
+    elig = rules.get("eligibility") or {}
+    if _hard_sentence(elig.get("english_too_high", []), desc):
+        score -= 2
+        stretch = True
+        reasons.append("pide inglés C1, C2 o nativo (tienes B2)")
+    if _hard_sentence(elig.get("certification_required", []), desc):
+        score -= 1.5
+        stretch = True
+        reasons.append("pide una certificación obligatoria que no tienes")
+
     mode = work_mode(job)
     job.work_mode = mode
     if job.is_remote:
@@ -236,6 +265,11 @@ def score_job(job: Job, rules: dict, final: bool = False) -> Job | None:
         reasons.append({"remote": "remoto", "hybrid": "híbrido", "onsite": "presencial (no indica remoto ni híbrido)"}[mode])
 
     weight, region = location_weight(job.location, rules.get("location_weights"))
+    if weight == 0:  # a place where Arun has no right to work (the USA)
+        return None
+    if weight > 1.0 and stretch:  # the bonus is only for offers that really fit his case
+        weight = 1.0
+        reasons.append(f"sin bonus de {region}: la oferta pide más de lo que tienes")
     if weight != 1.0:
         score *= weight
         reasons.append(f"ubicación {region} ×{weight:g}")

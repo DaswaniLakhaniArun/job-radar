@@ -255,7 +255,7 @@ def main(argv: list[str] | None = None) -> int:
     enrich.salary_estimates(finalists, cfg.get("salary_estimates", {}))
     try:  # summaries are a bonus: they must never stop the email
         ai.enrich(finalists, cfg.get("ai", {}), cfg.get("ai", {}).get("profile", ""), errors)
-        ai.apply_to_score(finalists)
+        ai.apply_to_score(finalists, rules)
         new, resurfaced, finalists = _drop_blocked(new, resurfaced, st, today)  # the AI may have found more
     except Exception as exc:
         errors.append(f"gemini: {type(exc).__name__}, las ofertas van sin resumen")

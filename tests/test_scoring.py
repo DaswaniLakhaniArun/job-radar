@@ -58,7 +58,8 @@ def test_years_parser():
 def test_remotive_region_restriction():
     us_only = score_job(job("Junior Cloud Engineer", source="remotive", location="USA Only", is_remote=True), RULES)
     europe = score_job(job("Junior Cloud Engineer", source="remotive", location="Europe", is_remote=True), RULES)
-    assert europe.score > us_only.score
+    assert us_only is None  # no right to work there: dropped
+    assert europe is not None
 
 
 def test_missing_skills_are_reported():
@@ -92,8 +93,9 @@ def test_state_migrates_first_version(tmp_path):
 def test_location_weights():
     spain = score_job(job("DevOps Intern", "AWS", location="Madrid, Spain"), RULES)
     london = score_job(job("DevOps Intern", "AWS", location="London, United Kingdom"), RULES)
-    usa = score_job(job("DevOps Intern", "AWS", location="Austin, TX"), RULES)
-    assert spain.score > london.score > usa.score
+    usa = score_job(job("DevOps Intern", "AWS", location="Austin, United States"), RULES)
+    assert spain.score > london.score
+    assert usa is None
     assert abs(london.score / spain.score - 0.85) < 0.02  # scores are rounded to one decimal
     assert any("Reino Unido" in r for r in london.reasons)
 
@@ -259,3 +261,65 @@ def test_same_offer_under_two_company_spellings_is_listed_once():
     a = job("Platform Engineer DevSecOps", CLOUD_TEXT, company="UST")
     b = job("Platform Engineer DevSecOps", CLOUD_TEXT, company="UST España & Latam", source="indeed")
     assert len(rank([a, b], RULES, 0)) == 1
+
+
+# --- places and requirements that fit Arun's case ---
+
+FIT = "Docker, Terraform and AWS in production, with a mentor. " * 4
+
+
+def test_switzerland_and_dubai_get_a_bonus_when_the_offer_fits():
+    spain = score_job(job("DevOps Intern", FIT, location="Madrid, Spain"), RULES)
+    swiss = score_job(job("DevOps Intern", FIT, location="Zurich, Switzerland"), RULES)
+    dubai = score_job(job("DevOps Intern", FIT, location="Dubai, United Arab Emirates"), RULES)
+    assert dubai.score > swiss.score > spain.score
+    assert any("Emiratos" in r for r in dubai.reasons)
+
+
+def test_the_bonus_does_not_apply_when_the_offer_asks_for_more_than_he_has():
+    plain = score_job(job("DevOps Intern", FIT, location="Dubai, United Arab Emirates"), RULES)
+    arabic = score_job(job("DevOps Intern", FIT + " Fluent Arabic required.", location="Dubai, United Arab Emirates"), RULES)
+    certs = score_job(job("DevOps Intern", FIT + " AWS certification is required.", location="Dubai, United Arab Emirates"), RULES)
+    assert any("sin bonus" in r for r in arabic.reasons) and any("sin bonus" in r for r in certs.reasons)
+    assert not any("sin bonus" in r for r in plain.reasons)
+
+
+def test_needing_a_work_permit_he_cannot_get_drops_the_offer_outside_the_eu():
+    assert score_job(job("DevOps Intern", FIT + " You must have the right to work in the UK.", location="London, United Kingdom"), RULES) is None
+    assert score_job(job("DevOps Intern", FIT + " We do not offer visa sponsorship.", location="Zurich, Switzerland"), RULES) is None
+    assert score_job(job("DevOps Intern", FIT + " UAE nationals only.", location="Dubai, United Arab Emirates"), RULES) is None
+    assert score_job(job("DevOps Intern", FIT + " Active SC clearance needed.", location="London, United Kingdom"), RULES) is None
+    # inside Spain or EU remote the same sentence is no problem for a Spanish citizen
+    assert score_job(job("DevOps Intern", FIT + " We do not offer visa sponsorship.", location="Madrid, Spain"), RULES) is not None
+
+
+def test_a_finished_masters_or_phd_drops_the_offer_but_a_wish_does_not():
+    assert score_job(job("Cloud Engineer", FIT + " A master's degree is required."), RULES) is None
+    assert score_job(job("Cloud Engineer", FIT + " Un máster es imprescindible."), RULES) is None
+    assert score_job(job("Cloud Engineer", FIT + " A master's degree is a plus."), RULES) is not None
+    assert score_job(job("Cloud Engineer", FIT + " Master's degree preferred."), RULES) is not None
+
+
+def test_english_above_b2_and_mandatory_certifications_lower_the_score():
+    base = score_job(job("Cloud Engineer", FIT), RULES)
+    english = score_job(job("Cloud Engineer", FIT + " Native English speaker."), RULES)
+    cert = score_job(job("Cloud Engineer", FIT + " AWS certification mandatory."), RULES)
+    nice = score_job(job("Cloud Engineer", FIT + " AWS certification nice to have."), RULES)
+    assert english.score == round(base.score - 2, 1)
+    assert cert.score == round(base.score - 1.5, 1)
+    assert nice.score == base.score
+
+
+def test_ai_blocks_permit_and_degree_requirements_by_region():
+    from job_radar import ai
+    def run(location, **fields):
+        j = job("DevOps Intern", FIT, location=location)
+        j = score_job(j, RULES)
+        j.ai = fields
+        ai.apply_to_score([j], RULES)
+        return j
+    assert run("London, United Kingdom", exige_permiso_trabajo=True).blocked
+    assert not run("Madrid, Spain", exige_permiso_trabajo=True).blocked
+    assert run("Madrid, Spain", exige_titulo=True).blocked
+    assert not run("Madrid, Spain", exige_certificacion=False, ingles_exigido="B2").blocked
+    assert any("inglés" in r for r in run("Madrid, Spain", ingles_exigido="C1").reasons)
