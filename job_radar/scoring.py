@@ -238,13 +238,19 @@ def score_job(job: Job, rules: dict, final: bool = False) -> Job | None:
         score -= 2
         reasons.append("idioma requerido: " + ", ".join(langs))
 
-    # Is the offer a stretch for Arun? Then the bonus for Switzerland and the Emirates does not apply.
+    # Is the offer a stretch for Arun? Then the bonus for Japan, Switzerland and the Emirates does not apply.
     stretch = bool(problems) or bool(langs) or not job.blocked and 'pide 1 año de experiencia' in reasons
     elig = rules.get("eligibility") or {}
     if _hard_sentence(elig.get("english_too_high", []), desc):
         score -= 2
         stretch = True
         reasons.append("pide inglés C1, C2 o nativo (tienes B2)")
+    # an ad written in Japanese (kana) needs Japanese even if it does not say so
+    kana = len(re.findall(r"[\u3040-\u30ff]", job.description or ""))
+    if kana > 50 or _hard_sentence(elig.get("japanese_required", []), desc):
+        score -= 2
+        stretch = True
+        reasons.append("pide japonés")
     if _hard_sentence(elig.get("certification_required", []), desc):
         score -= 1.5
         stretch = True

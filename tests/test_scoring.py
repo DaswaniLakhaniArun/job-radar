@@ -5,7 +5,7 @@ import yaml
 
 from job_radar import report, state
 from job_radar.models import Job
-from job_radar.scoring import _years_required, rank, score_job
+from job_radar.scoring import location_weight, _years_required, rank, score_job
 
 RULES = yaml.safe_load(Path(__file__).parents[1].joinpath("config.yaml").read_text())["scoring"]
 
@@ -323,3 +323,12 @@ def test_ai_blocks_permit_and_degree_requirements_by_region():
     assert run("Madrid, Spain", exige_titulo=True).blocked
     assert not run("Madrid, Spain", exige_certificacion=False, ingles_exigido="B2").blocked
     assert any("inglés" in r for r in run("Madrid, Spain", ingles_exigido="C1").reasons)
+
+
+def test_japan_bonus_only_without_japanese():
+    fits = score_job(job("DevOps Intern", FIT + " No Japanese required.", location="Tokyo, Japan"), RULES)
+    needs = score_job(job("DevOps Intern", FIT + " Business level Japanese is required.", location="Tokyo, Japan"), RULES)
+    assert any("Japón" in r for r in fits.reasons) and "pide japonés" not in fits.reasons
+    assert "pide japonés" in needs.reasons and needs.score < fits.score
+    assert location_weight("東京都", RULES["location_weights"])[1] == "Japón"
+    assert score_job(job("DevOps Intern", FIT + " Japan residents only.", location="Tokyo, Japan"), RULES) is None

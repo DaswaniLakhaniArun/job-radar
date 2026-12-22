@@ -37,6 +37,11 @@ searches:
     - name: Barcelona
       query: Barcelona, Spain
       indeed_country: spain
+    # Japan goes early so LinkedIn's rate limit does not cut it. Only two terms, for the same reason.
+    - name: Tokyo
+      query: Tokyo, Japan
+      indeed_country: japan
+      terms: [devops engineer, cloud engineer]
     - name: London
       query: London, United Kingdom
       indeed_country: uk
@@ -93,7 +98,7 @@ ai:
     estudiando un máster en Cloud & DevOps. Busca prácticas o primer empleo en cloud, DevOps, SRE o
     plataforma. Experiencia con CI/CD (Bitbucket Pipelines), publicación de apps, Git y gestión de
     secretos; formándose en AWS, Azure, Docker, Kubernetes y Terraform. Lenguajes fuertes: SQL, C y C++.
-    No quiere puestos full-stack ni frontend, ni startups, ni intermediarias de selección. Solo cloud, DevOps, SRE o plataforma en empresas consolidadas. Idiomas: español nativo, inglés B2, italiano B1.
+    Le interesa mucho Japón (no habla japonés todavía). No quiere puestos full-stack ni frontend, ni startups, ni intermediarias de selección. Solo cloud, DevOps, SRE o plataforma en empresas consolidadas. Idiomas: español nativo, inglés B2, italiano B1.
 
 # Private GitHub Projects board (needs the PROJECT_TOKEN secret).
 board:
@@ -136,6 +141,10 @@ salary_estimates:
       match: [london, united kingdom, uk, england, scotland, manchester]
       internship: £2.000–2.600/mes
       junior: £35.000–45.000/año
+    - name: Japón
+      match: [japan, japon, tokyo, tokio, osaka, yokohama, kyoto, fukuoka, 東京, 大阪]
+      internship: sin estimación
+      junior: ¥4.000.000–6.000.000/año
     - name: Suiza
       match: [zurich, zürich, geneva, genève, basel, lausanne, switzerland]
       internship: CHF 2.500–4.000/mes
@@ -169,6 +178,7 @@ scoring:
     regions:
       - {name: España, weight: 1.0, match: [spain, españa, madrid, barcelona, valencia, sevilla, malaga, bilbao, tenerife, canarias, gran canaria, zaragoza]}
       - {name: Europa remoto, weight: 0.9, match: [europe, emea, eu, eea]}
+      - {name: Japón, weight: 1.2, match: [japan, japon, tokyo, tokio, osaka, yokohama, kyoto, fukuoka, 東京, 大阪]}
       - {name: Suiza, weight: 1.1, match: [switzerland, suiza, zurich, geneva, basel, lausanne]}
       - {name: Emiratos, weight: 1.25, match: [dubai, abu dhabi, united arab emirates, uae]}
       - {name: Reino Unido, weight: 0.85, match: [london, united kingdom, uk, england, scotland, manchester]}
@@ -331,6 +341,7 @@ scoring:
       - "(valid|existing|current) (uae|emirates) (residen\\w+|visa|work permit)"
       - "emiratization|emiratisation|nationals only|gcc nationals?"
       - "citizenship (is )?required"
+      - "(must|currently|already) (be )?(resid\\w+|liv\\w+|based) in japan|japan residents only|only (applicants|candidates) (residing |living |currently )?in japan"
     # A master's degree or PhD already obtained (he is still studying his master's). These drop the offer.
     degree_required:
       - "(master'?s|msc|master of science|postgraduate) (degree )?(is |are )?(required|mandatory|essential|a must)"
@@ -338,6 +349,11 @@ scoring:
       - "(phd|doctorate|doctoral) (degree )?(is |are )?(required|mandatory|essential)"
       - "master.{0,15}(obligatori|imprescindible|requerid)"
       - "(doctorado|phd) (obligatori|imprescindible|requerid)"
+    # Japanese he does not speak yet. These lower the score (and remove the Japan bonus).
+    japanese_required:
+      - "(business|fluent|native|conversational|advanced)([- ]level)? japanese"
+      - "(?<!no )japanese.{0,25}(required|mandatory|is a must)"
+      - "(jlpt )?\\bn[12]\\b.{0,25}japanese|japanese.{0,25}\\bn[12]\\b|jlpt n[12]"
     # English above his B2. These lower the score.
     english_too_high:
       - "\\b(c1|c2)\\b.{0,25}english|english.{0,25}\\b(c1|c2)\\b"
