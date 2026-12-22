@@ -75,6 +75,20 @@ remotive:
   enabled: true
   categories: [devops, software-dev]
 
+# TokyoDev and Japan Dev: jobs in Japan for English speakers (no API: public pages, read politely).
+# Only offers whose URL contains one of url_keywords are opened.
+japan_boards:
+  enabled: true
+  tokyodev:
+    - https://www.tokyodev.com/jobs/devops
+    - https://www.tokyodev.com/jobs/junior
+    - https://www.tokyodev.com/jobs/intern
+  japandev:
+    - https://japan-dev.com/jobs
+    - https://japan-dev.com/japan-jobs-relocation
+  url_keywords: [devops, sre, site-reliability, reliability, cloud, platform, infra, kubernetes, intern, junior, graduate, new-grad]
+  max_offers_per_site: 30
+
 # Adzuna (paid API since 2026: £8/month; needs ADZUNA_APP_ID and ADZUNA_APP_KEY secrets).
 adzuna:
   enabled: false

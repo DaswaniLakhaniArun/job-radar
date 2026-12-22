@@ -188,7 +188,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", default="config.yaml")
     parser.add_argument("--state", default=".state/seen.json", help="what job-radar remembers between weeks")
     parser.add_argument("--dry-run", action="store_true", help="write report.html; no email, no board changes")
-    parser.add_argument("--sources", help="comma-separated subset: jobspy,remotive,adzuna")
+    parser.add_argument("--sources", help="comma-separated subset: jobspy,remotive,adzuna,japan")
     parser.add_argument("--check-setup", "--test-email", dest="check_setup", action="store_true",
                         help="only check email, Gemini and the board")
     parser.add_argument("--board-clean", choices=["dry", "apply"], help="move «Nueva» cards that ask for years of experience to «No me interesa»")

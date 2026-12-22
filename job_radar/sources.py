@@ -11,6 +11,7 @@ from typing import Iterable
 
 import requests
 
+from .japan_boards import japan_board_jobs
 from .models import Job
 
 log = logging.getLogger(__name__)
@@ -205,7 +206,7 @@ def adzuna_jobs(cfg: dict, errors: list[str]) -> Iterable[Job]:
 
 def collect(cfg: dict, errors: list[str], only: set[str] | None = None) -> list[Job]:
     """Run every enabled source; `only` limits the run to some sources (used in tests and dry runs)."""
-    sources = {"jobspy": jobspy_jobs, "remotive": remotive_jobs, "adzuna": adzuna_jobs}
+    sources = {"jobspy": jobspy_jobs, "remotive": remotive_jobs, "adzuna": adzuna_jobs, "japan": japan_board_jobs}
     jobs: list[Job] = []
     for name, fn in sources.items():
         if only and name not in only:
